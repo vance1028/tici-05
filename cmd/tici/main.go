@@ -45,12 +45,21 @@ const (
 	backoff = 20 * time.Millisecond
 )
 
-// stop leaves the process with a code, having said why.
+// stop leaves the process with a code, after making sure the journal is where a reader can
+// find it.
 //
-// The journal it is handed is closed by the deferred call in main, so there is nothing to
-// do about it here.
+// The journal has to be closed here rather than left to the deferred call in main: a
+// process that leaves through os.Exit runs no deferred calls at all, and the records that
+// say why the service stopped are buffered until something closes the journal. Those
+// records are the only account anybody will have afterwards, so losing them is the one
+// failure this function exists to prevent.
 func stop(journal *audit.Journal, code int, format string, args ...any) {
 	log.Printf(format, args...)
+	if journal != nil {
+		if err := journal.Close(); err != nil {
+			log.Printf("cannot close the audit journal: %v", err)
+		}
+	}
 	os.Exit(code)
 }
 
